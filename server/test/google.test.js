@@ -78,11 +78,13 @@ test('google: an uninvited account is identified but turned away until invited',
   assert.equal((await get('/api/admin/users', cookie)).status, 403);
 });
 
-test('google: signing in fills in a missing name for an invited user', async () => {
-  const { db, credential, signIn } = await setup();
-  db.users.add({ email: FRIEND });
-  await signIn(await credential({ email: FRIEND, name: 'Friend Person' }));
-  assert.equal(db.users.get(FRIEND).name, 'Friend Person');
+test('google: the admin-given name stays private; users see their Google name', async () => {
+  const { db, credential, signIn, cookieOf, get } = await setup();
+  db.users.add({ email: FRIEND, name: 'Cousin from Pune' });
+  const cookie = cookieOf(await signIn(await credential({ email: FRIEND, name: 'Friend Person' })));
+  assert.equal(db.users.get(FRIEND).name, 'Cousin from Pune');
+  assert.equal(db.users.get(FRIEND).googleName, 'Friend Person');
+  assert.equal((await (await get('/api/me', cookie)).json()).name, 'Friend Person');
 });
 
 test('google: rejects unverified, wrong-audience, wrong-issuer, foreign-key and expired credentials', async () => {

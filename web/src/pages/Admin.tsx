@@ -321,7 +321,7 @@ function InviteCard({ defaultLimit, devMode, via, onInvite }: { defaultLimit: nu
       >
         <input className="field" type="email" placeholder="their.email@gmail.com" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email" />
         <div className="grid grid-cols-[1fr_7rem] gap-2">
-          <input className="field" placeholder="Name (optional)" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" />
+          <input className="field" placeholder="Name, only you see it (optional)" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" />
           <input className="field" type="number" min={0} max={10000} placeholder={`${defaultLimit}/day`} value={limit} onChange={(e) => setLimit(e.target.value)} aria-label="Daily AI limit" />
         </div>
         <Button type="submit" variant="primary" className="w-full" disabled={!valid} loading={busy} icon={<UserPlus className="size-4" />}>

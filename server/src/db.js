@@ -16,6 +16,7 @@ const userRow = (r) =>
   r && {
     email: r.email,
     name: r.name || '',
+    googleName: r.google_name || '',
     role: r.role,
     status: r.status,
     dailyLimit: r.daily_limit ?? null,
@@ -117,6 +118,10 @@ export function openDb(path) {
   if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'signed_out_at')) {
     db.exec('ALTER TABLE users ADD COLUMN signed_out_at TEXT');
   }
+  // `name` is the admin's private label; the name from the user's Google account is kept apart.
+  if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'google_name')) {
+    db.exec("ALTER TABLE users ADD COLUMN google_name TEXT NOT NULL DEFAULT ''");
+  }
   if (!db.prepare('PRAGMA table_info(visits)').all().some((c) => c.name === 'signed_out_at')) {
     db.exec('ALTER TABLE visits ADD COLUMN signed_out_at TEXT');
   }
@@ -162,6 +167,7 @@ export function openDb(path) {
     ),
     userMakeAdmin: db.prepare("UPDATE users SET role = 'admin', status = 'active' WHERE email = ?"),
     userUpdate: db.prepare('UPDATE users SET name = ?, status = ?, daily_limit = ? WHERE email = ?'),
+    userGoogleName: db.prepare('UPDATE users SET google_name = ? WHERE email = ?'),
     userTouch: db.prepare('UPDATE users SET last_seen_at = ? WHERE email = ?'),
     userSignOut: db.prepare('UPDATE users SET signed_out_at = ? WHERE email = ?'),
     statusCounts: db.prepare(`
@@ -277,6 +283,9 @@ export function openDb(path) {
       },
       update(email, { name, status, dailyLimit }) {
         q.userUpdate.run(name, status, dailyLimit, email);
+      },
+      setGoogleName(email, name) {
+        q.userGoogleName.run(name, email);
       },
       touch(email, at = new Date().toISOString()) {
         q.userTouch.run(at, email);

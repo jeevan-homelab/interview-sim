@@ -120,9 +120,8 @@ export function createApp({ config, db, llm, authDeps, onActivity = () => {}, fe
       const { credential } = await c.req.json().catch(() => ({}));
       const who = typeof credential === 'string' ? await auth.google.verifyCredential(credential) : null;
       if (!who) throw new HttpError(401, 'Google sign-in could not be verified. Try again.');
-      // Fill in the name for invited users who don't have one yet; access itself is checked per request.
-      const user = db.users.get(who.email);
-      if (user && !user.name && who.name) db.users.update(who.email, { name: who.name.slice(0, 80), status: user.status, dailyLimit: user.dailyLimit });
+      // Keep their Google name current; access itself is checked per request.
+      if (who.name && db.users.get(who.email)) db.users.setGoogleName(who.email, who.name.slice(0, 80));
       setCookie(c, SESSION_COOKIE, await auth.google.issueSession(who.email), { ...cookieOpts(c), maxAge: SESSION_MAX_AGE });
       return c.json({ email: who.email });
     });
@@ -218,7 +217,8 @@ export function createApp({ config, db, llm, authDeps, onActivity = () => {}, fe
     const u = me(c);
     return c.json({
       email: u.email,
-      name: u.name,
+      // The name an admin gives someone is a private label, so users only ever see their Google name.
+      name: u.isAdmin ? u.name || u.googleName : u.googleName,
       role: u.role,
       isAdmin: u.isAdmin,
       via: u.via,
@@ -336,6 +336,7 @@ export function createApp({ config, db, llm, authDeps, onActivity = () => {}, fe
       const use = usage[u.email] || {};
       return {
         ...u,
+        name: u.name || u.googleName,
         locked: admins.has(u.email),
         online: isOnline(u, now),
         effectiveLimit: limitFor(u),
