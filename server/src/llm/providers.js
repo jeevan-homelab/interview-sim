@@ -56,7 +56,7 @@ const MAX_INLINE_WAIT_MS = 8_000;
 export function groq({ apiKey, models, reasoningEffort }, { quota, log = console, fetchImpl = fetch } = {}) {
   const url = 'https://api.groq.com/openai/v1/chat/completions';
 
-  async function request(model, body) {
+  async function request(model, body, { probe = false } = {}) {
     const res = await fetchImpl(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
@@ -70,7 +70,7 @@ export function groq({ apiKey, models, reasoningEffort }, { quota, log = console
     } catch {
       /* non-JSON error page */
     }
-    const waitMs = quota?.record(model, res.headers, { status: res.status, tokens: json?.usage?.total_tokens || 0 }) || 0;
+    const waitMs = quota?.record(model, res.headers, { status: res.status, tokens: json?.usage?.total_tokens || 0, probe }) || 0;
     if (!res.ok) {
       const err = new Error(`HTTP ${res.status}: ${(json?.error?.message || text).slice(0, 300)}`);
       err.status = res.status;
@@ -129,7 +129,7 @@ export function groq({ apiKey, models, reasoningEffort }, { quota, log = console
     async probe() {
       for (const model of models) {
         try {
-          await request(model, { max_completion_tokens: 1, messages: [{ role: 'user', content: 'hi' }] });
+          await request(model, { max_completion_tokens: 1, messages: [{ role: 'user', content: 'hi' }] }, { probe: true });
         } catch (err) {
           log.warn?.(`[llm] groq probe ${model}: ${err.message}`);
         }

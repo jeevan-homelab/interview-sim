@@ -1,7 +1,8 @@
 // Tracks Groq rate limits from the x-ratelimit-* headers on every response, plus this
 // app's own daily usage. Limits are per model and per Groq organization, so another app
 // on the same key (CV Forge) also draws from them; the headers reflect that, the local
-// usage counters do not.
+// usage counters do not. Groq refills each bucket steadily (the reset header is the time
+// until it is full again), so between readings the remaining count is projected forward.
 
 const KEY = 'llm.quota';
 const KEEP_DAYS = 7;
@@ -21,7 +22,16 @@ export function parseDuration(value) {
 }
 
 const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
-const today = (now) => new Date(now).toISOString().slice(0, 10);
+// Local calendar day (the server runs in the user's timezone), so "today" matches theirs.
+const today = (now) => new Date(now).toLocaleDateString('en-CA');
+
+/** Remaining at `now`, refilling linearly from the last reading until the bucket is full. */
+function refilled(remaining, limit, readAt, resetAt, now) {
+  if (remaining === null || remaining === undefined || !limit) return remaining ?? null;
+  if (!readAt || !resetAt || now >= resetAt) return limit;
+  const frac = Math.max(0, now - readAt) / (resetAt - readAt);
+  return Math.min(limit, Math.floor(remaining + (limit - remaining) * frac));
+}
 
 /**
  * @param {{ get(key: string): any, set(key: string, value: any): void } | null} store
@@ -36,13 +46,14 @@ export function createQuota(store = null, clock = () => Date.now()) {
   const model = (name) => (state.models[name] ||= { model: name });
 
   return {
-    /** Records one Groq response (successful or not). */
-    record(name, headers, { tokens = 0, status = 200 } = {}) {
+    /** Records one Groq response (successful or not). Probes refresh the readings but are not app usage. */
+    record(name, headers, { tokens = 0, status = 200, probe = false } = {}) {
       const now = clock();
       const m = model(name);
       const h = (k) => headers?.get?.(k) ?? null;
       const limitReq = num(h('x-ratelimit-limit-requests'));
       if (limitReq !== null) {
+        m.readAt = now;
         m.requestsLimit = limitReq;
         m.requestsRemaining = num(h('x-ratelimit-remaining-requests'));
         m.requestsResetAt = now + (parseDuration(h('x-ratelimit-reset-requests')) ?? 0);
@@ -58,7 +69,7 @@ export function createQuota(store = null, clock = () => Date.now()) {
       } else if (status < 400) {
         m.limitedUntil = null;
       }
-      if (status < 400) {
+      if (status < 400 && !probe) {
         const day = (state.usage[today(now)] ||= {});
         const u = (day[name] ||= { requests: 0, tokens: 0 });
         u.requests += 1;
@@ -82,11 +93,9 @@ export function createQuota(store = null, clock = () => Date.now()) {
         return {
           model: name,
           requestsLimit: m.requestsLimit ?? null,
-          // A rolling window: once its reset time passes the headers are stale, so
-          // report the bucket as refilled rather than showing an old low number.
-          requestsRemaining: m.requestsResetAt && m.requestsResetAt < now ? (m.requestsLimit ?? null) : (m.requestsRemaining ?? null),
+          requestsRemaining: refilled(m.requestsRemaining, m.requestsLimit, m.readAt ?? m.updatedAt, m.requestsResetAt, now),
           tokensLimit: m.tokensLimit ?? null,
-          tokensRemaining: m.tokensResetAt && m.tokensResetAt < now ? (m.tokensLimit ?? null) : (m.tokensRemaining ?? null),
+          tokensRemaining: refilled(m.tokensRemaining, m.tokensLimit, m.readAt ?? m.updatedAt, m.tokensResetAt, now),
           limitedUntil: m.limitedUntil && m.limitedUntil > now ? new Date(m.limitedUntil).toISOString() : null,
           updatedAt: m.updatedAt ? new Date(m.updatedAt).toISOString() : null,
           usedToday: day[name] || { requests: 0, tokens: 0 },

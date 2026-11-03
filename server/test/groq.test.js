@@ -92,3 +92,30 @@ test('quota readings survive a restart through the store', async () => {
   const quota = createQuota(store);
   assert.deepEqual(quota.snapshot(['big'])[0].usedToday, { requests: 1, tokens: 1234 });
 });
+
+test('Check now refreshes the readings without counting as app usage', async () => {
+  const llm = llmFor(fakeGroq({ big: [ok('{}', 5)], small: [ok('{}', 5)], last: [ok('{}', 5)] }));
+  const q = await llm.refreshQuota();
+  for (const m of q.models) {
+    assert.equal(m.requestsRemaining, 900);
+    assert.deepEqual(m.usedToday, { requests: 0, tokens: 0 });
+  }
+});
+
+test('remaining requests refill steadily between readings', () => {
+  let now = 1_000_000;
+  const quota = createQuota(null, () => now);
+  const headers = new Headers({
+    'x-ratelimit-limit-requests': '1000',
+    'x-ratelimit-remaining-requests': '998',
+    'x-ratelimit-reset-requests': '2m52.8s', // two requests at 86.4s each
+  });
+  quota.record('big', headers);
+  assert.equal(quota.snapshot(['big'])[0].requestsRemaining, 998);
+  now += 86_400;
+  assert.equal(quota.snapshot(['big'])[0].requestsRemaining, 999);
+  now += 86_400;
+  assert.equal(quota.snapshot(['big'])[0].requestsRemaining, 1000);
+  now += 10_000_000;
+  assert.equal(quota.snapshot(['big'])[0].requestsRemaining, 1000);
+});

@@ -52,7 +52,7 @@ function ModelRow({ m, index }: { m: ModelQuota; index: number }) {
         <span>
           {m.requestsRemaining !== null ? (
             <>
-              <span className="text-ink-200 tabular-nums">{m.requestsRemaining}</span> / {m.requestsLimit} requests left (24h)
+              <span className="text-ink-200 tabular-nums">{m.requestsRemaining}</span> / {m.requestsLimit} requests left <span title="Groq refills this steadily over 24 hours, about one request every 86 seconds">(refills over 24h)</span>
             </>
           ) : (
             'No reading yet'
@@ -92,7 +92,7 @@ export function QuotaPanel() {
       </ol>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-md text-xs text-ink-400">
-          Models are tried in order; when one hits its limit the next takes over. The limits are shared with CV Forge (same Groq key) and update after every AI call.
+          Models are tried in order; when one hits its limit the next takes over. The limits are shared with CV Forge (same Groq key), update after every AI call and refill gradually in between. Check now spends one tiny request per model, so the counts can drop by one; those checks are not counted as app calls.
         </p>
         <Button size="sm" icon={<RefreshCw className={cx('size-4', refreshing && 'animate-spin')} />} onClick={refresh} disabled={refreshing}>
           Check now
