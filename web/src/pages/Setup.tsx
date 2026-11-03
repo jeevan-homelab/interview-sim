@@ -63,7 +63,7 @@ export function SetupPage() {
     thinkSeconds: 10,
     followUps: true,
     context: '',
-    grading: 'each',
+    grading: 'end',
     modelAnswers: 'brief',
   });
   const set = (patch: Partial<SessionConfig>) => setConfig((c) => ({ ...c, ...patch }));
