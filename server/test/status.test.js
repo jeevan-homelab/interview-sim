@@ -51,3 +51,16 @@ test('status: counts people, who is online and live interviews, without any emai
   const text = JSON.stringify(body);
   for (const secret of ['example.com', 'Friend Person', 'Secret Topic']) assert.ok(!text.includes(secret), secret);
 });
+
+test('behind Cloudflare: http visitors are redirected, https ones get HSTS (2026-12-23 audit)', async () => {
+  const app = createApp({ config: loadConfig({ DB_PATH: ':memory:' }), db: openDb(':memory:'), llm: {} });
+  const plain = await app.request('http://interview.example/api/health', { headers: { 'cf-visitor': '{"scheme":"http"}', host: 'interview.example' } });
+  assert.equal(plain.status, 301);
+  assert.equal(plain.headers.get('location'), 'https://interview.example/api/health');
+  const tls = await app.request('http://interview.example/api/health', { headers: { 'cf-visitor': '{"scheme":"https"}' } });
+  assert.equal(tls.status, 200);
+  assert.equal(tls.headers.get('strict-transport-security'), 'max-age=86400');
+  const local = await app.request('http://127.0.0.1/api/health');
+  assert.equal(local.status, 200);
+  assert.equal(local.headers.get('strict-transport-security'), null);
+});

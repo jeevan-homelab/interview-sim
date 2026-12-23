@@ -64,6 +64,21 @@ function rateLimit(perMinute) {
  */
 export function createApp({ config, db, llm, authDeps, onActivity = () => {}, fetchImpl = fetch }) {
   const app = new Hono();
+  // 2026-12-23 security audit. Cloudflare's CF-Visitor says how the visitor
+  // reached it: plain http goes to https (the mic needs it anyway), https
+  // responses get a 1-day HSTS (no preload). Direct local requests carry no
+  // CF-Visitor and are left alone.
+  app.use('*', async (c, next) => {
+    const visitor = c.req.header('cf-visitor') || '';
+    if (visitor.includes('"http"')) {
+      const url = new URL(c.req.url);
+      return c.redirect(`https://${c.req.header('host') || url.host}${url.pathname}${url.search}`, 301);
+    }
+    await next();
+    if (visitor.includes('"https"')) c.header('Strict-Transport-Security', 'max-age=86400');
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+  });
   // Signs google-mode session cookies; kept in the database so restarts don't sign everyone out.
   let secret = db.kv.get('session_secret');
   if (!secret) db.kv.set('session_secret', (secret = randomBytes(32).toString('hex')));
